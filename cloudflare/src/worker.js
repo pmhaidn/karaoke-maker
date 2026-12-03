@@ -46,6 +46,12 @@ export default {
       }
       const body = await request.json().catch(() => ({}));
       const tunnelUrl = (body.tunnel_url || "").trim().replace(/\/+$/, "");
+      if (!tunnelUrl) {
+        if (env.KARAOKE_KV) {
+          await env.KARAOKE_KV.delete(KV_TUNNEL_KEY);
+        }
+        return jsonResponse({ ok: true, cleared: true });
+      }
       if (!tunnelUrl.startsWith("https://")) {
         return jsonResponse({ error: "Invalid tunnel_url" }, 400);
       }
@@ -107,6 +113,57 @@ export default {
       return jsonResponse({ status: "ready", ready: true, comfyui_url: target, message: `Đã lưu URL: ${target}` });
     }
 
+    // 3b. Instant curated stock videos from Edge (zero-latency, always valid 200 OK URLs)
+    if (path === "/api/stock-videos" && request.method === "GET") {
+      const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+      const curated = [
+        {
+          id: "green_field",
+          title: "Đồng Cỏ Xanh Quê Hương",
+          category: "Quê hương / Bolero",
+          duration: 16,
+          thumbnail: "https://images.pexels.com/videos/2098989/free-video-2098989.jpg?auto=compress&cs=tinysrgb&w=480",
+          url: "https://videos.pexels.com/video-files/2098989/2098989-hd_1920_1080_30fps.mp4",
+        },
+        {
+          id: "sunset_river",
+          title: "Hoàng Hôn Trên Sông",
+          category: "Trữ tình",
+          duration: 20,
+          thumbnail: "https://images.pexels.com/videos/856973/free-video-856973.jpg?auto=compress&cs=tinysrgb&w=480",
+          url: "https://videos.pexels.com/video-files/856973/856973-hd_1920_1080_25fps.mp4",
+        },
+        {
+          id: "ocean_waves",
+          title: "Sóng Biển Chiều Tà",
+          category: "Thư giãn / Acoustic",
+          duration: 14,
+          thumbnail: "https://images.pexels.com/videos/1093662/free-video-1093662.jpg?auto=compress&cs=tinysrgb&w=480",
+          url: "https://videos.pexels.com/video-files/1093662/1093662-hd_1920_1080_30fps.mp4",
+        },
+        {
+          id: "city_night_lights",
+          title: "Đèn Đêm Thành Phố",
+          category: "Nhạc trẻ / Remix",
+          duration: 16,
+          thumbnail: "https://images.pexels.com/videos/3121459/free-video-3121459.jpg?auto=compress&cs=tinysrgb&w=480",
+          url: "https://videos.pexels.com/video-files/3121459/3121459-uhd_2560_1440_24fps.mp4",
+        },
+        {
+          id: "clouds_sky",
+          title: "Mây Trời Bình Yên",
+          category: "Nhạc nhẹ / Ballad",
+          duration: 15,
+          thumbnail: "https://images.pexels.com/videos/855564/free-video-855564.jpg?auto=compress&cs=tinysrgb&w=480",
+          url: "https://videos.pexels.com/video-files/855564/855564-hd_1920_1080_24fps.mp4",
+        },
+      ];
+      const filtered = q
+        ? curated.filter((v) => v.title.toLowerCase().includes(q) || v.category.toLowerCase().includes(q))
+        : curated;
+      return jsonResponse({ videos: filtered.length ? filtered : curated, source: "curated" });
+    }
+
     // 4a. LoRA download for the Colab bootstrap (protected by WORKER_SECRET)
     if (path === "/api/worker/lora" && request.method === "GET") {
       const secret = request.headers.get("X-Worker-Secret") || "";
@@ -155,6 +212,21 @@ export default {
       const colabBase = await getColabWorkerUrl(env);
       if (!colabBase) {
         return jsonResponse({ detail: "Colab Worker chưa sẵn sàng." }, 503);
+      }
+      // Notify Coolify Launcher of real user activity (exclude passive status polling)
+      if (
+        env.COLAB_LAUNCHER_URL &&
+        (path.startsWith("/api/upload/") ||
+          path.startsWith("/api/beat/") ||
+          path.startsWith("/api/karaoke/") ||
+          path.startsWith("/api/jobs/"))
+      ) {
+        ctx.waitUntil(
+          fetch(`${env.COLAB_LAUNCHER_URL.replace(/\/+$/, "")}/touch`, {
+            method: "POST",
+            headers: { "X-Launcher-Secret": env.LAUNCHER_SECRET || "" },
+          }).catch(() => {})
+        );
       }
       const targetUrl = `${colabBase}${path}${url.search}`;
       const proxyHeaders = new Headers(request.headers);
