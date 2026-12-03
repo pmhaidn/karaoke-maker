@@ -176,14 +176,39 @@ async def generate_beat_on_comfyui(
         r.raise_for_status()
         prompt_id = r.json()["prompt_id"]
 
-        # Poll /history/{prompt_id} until output audio is ready
-        for _ in range(300):  # up to ~15 minutes
+        # Poll /history/{prompt_id} and /queue until output audio is ready
+        consecutive_net_err = 0
+        for step in range(500):  # up to ~25 minutes
             await asyncio.sleep(3)
-            hr = await client.get(f"{base}/history/{prompt_id}")
+            try:
+                hr = await client.get(f"{base}/history/{prompt_id}")
+                consecutive_net_err = 0
+            except Exception as net_exc:
+                consecutive_net_err += 1
+                if consecutive_net_err >= 10:
+                    raise RuntimeError(f"Mất kết nối tới ComfyUI trên Colab: {net_exc}")
+                continue
+
             if hr.status_code != 200:
                 continue
             hist = hr.json()
             if prompt_id not in hist:
+                # Every 15s, verify prompt is actually in ComfyUI queue
+                if step > 5 and step % 5 == 0:
+                    try:
+                        qr = await client.get(f"{base}/queue")
+                        if qr.status_code == 200:
+                            q = qr.json()
+                            active_ids = [item[1] for item in q.get("queue_running", []) + q.get("queue_pending", [])]
+                            if prompt_id not in active_ids:
+                                # Double-check history once more before failing
+                                hr2 = await client.get(f"{base}/history/{prompt_id}")
+                                if prompt_id not in hr2.json():
+                                    raise RuntimeError("Job không còn trong hàng đợi ComfyUI (có thể ComfyUI bị crash hoặc hết VRAM).")
+                    except RuntimeError:
+                        raise
+                    except Exception:
+                        pass
                 continue
 
             entry = hist[prompt_id]
@@ -192,8 +217,15 @@ async def generate_beat_on_comfyui(
                 raise RuntimeError(f"ComfyUI execution error: {json.dumps(status_info)}")
 
             outputs = entry.get("outputs", {})
+            audio_meta = None
             if "10" in outputs and "audio" in outputs["10"]:
                 audio_meta = outputs["10"]["audio"][0]
+            else:
+                for node_out in outputs.values():
+                    if isinstance(node_out, dict) and node_out.get("audio"):
+                        audio_meta = node_out["audio"][0]
+                        break
+            if audio_meta:
                 filename = audio_meta["filename"]
                 subfolder = audio_meta.get("subfolder", "")
                 ftype = audio_meta.get("type", "output")
@@ -207,4 +239,4 @@ async def generate_beat_on_comfyui(
                 out_path.write_bytes(dl.content)
                 return out_path
 
-    raise TimeoutError("Hết thời gian chờ ComfyUI render beat (15 phút).")
+    raise TimeoutError("Hết thời gian chờ ComfyUI render beat (25 phút).")

@@ -403,12 +403,20 @@ class ColabManager:
         py_path = Path("/tmp/bootstrap_comfy.py")
         py_path.write_text(wrapper, encoding="utf-8")
 
-        code, out, err = await self._run_cli(
-            ["exec", "--timeout", "600", "-s", session_name, "-f", str(py_path)],
-            timeout=1500,
-            stream=True,
-        )
-        combined = out + "\n" + err
+        for exec_try in (1, 2):
+            code, out, err = await self._run_cli(
+                ["exec", "--timeout", "600", "-s", session_name, "-f", str(py_path)],
+                timeout=1500,
+                stream=True,
+            )
+            combined = out + "\n" + err
+            if code == 0 or "COMFYUI_READY_URL=" in combined:
+                break
+            if "Connection was lost" in combined and exec_try == 1:
+                self._log("Mất kết nối WebSocket Colab giữa chừng, đang thử nối lại lần 2...")
+                await asyncio.sleep(3)
+                continue
+            break
         match = re.search(r"COMFYUI_READY_URL=(https://(?!api\.)[^\s]+)", combined)
         if not match:
             self.state.status = "error"
