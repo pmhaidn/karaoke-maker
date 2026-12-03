@@ -91,10 +91,10 @@ for i in $(seq 1 12); do
   sleep 2
 done
 
-# 2. Fallback: localhost.run
-nohup ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ServerAliveInterval=20 -R 80:127.0.0.1:8188 nokey@localhost.run > /tmp/lhr.log 2>&1 &
+# 2. Fallback: pinggy.io (more stable than localhost.run free tier)
+nohup ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ServerAliveInterval=15 -p 443 -R0:127.0.0.1:8188 a.pinggy.io > /tmp/pinggy.log 2>&1 &
 for i in $(seq 1 15); do
-  URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.lhr\.life' /tmp/lhr.log | head -n 1 || true)
+  URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.(free\.pinggy\.net|pinggy-free\.link|a\.free\.pinggy\.link)' /tmp/pinggy.log | head -n 1 || true)
   if [ -n "$URL" ]; then
     echo "COMFYUI_READY_URL=$URL"
     exit 0
@@ -102,10 +102,10 @@ for i in $(seq 1 15); do
   sleep 2
 done
 
-# 3. Fallback: pinggy.io
-nohup ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ServerAliveInterval=20 -p 443 -R0:127.0.0.1:8188 a.pinggy.io > /tmp/pinggy.log 2>&1 &
+# 3. Fallback: localhost.run
+nohup ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ServerAliveInterval=15 -R 80:127.0.0.1:8188 nokey@localhost.run > /tmp/lhr.log 2>&1 &
 for i in $(seq 1 15); do
-  URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.(free\.pinggy\.net|pinggy-free\.link|a\.free\.pinggy\.link)' /tmp/pinggy.log | head -n 1 || true)
+  URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.lhr\.life' /tmp/lhr.log | head -n 1 || true)
   if [ -n "$URL" ]; then
     echo "COMFYUI_READY_URL=$URL"
     exit 0

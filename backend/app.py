@@ -205,8 +205,21 @@ async def generate_beat(
         raise HTTPException(status_code=404, detail="Không tìm thấy file nhạc mẫu đã upload.")
 
     job_id = uuid.uuid4().hex[:10]
-    JOBS[job_id] = {"job_id": job_id, "status": "running", "result": None, "error": None}
+    JOBS[job_id] = {
+        "job_id": job_id,
+        "status": "running",
+        "message": "Đang bắt đầu tạo Beat...",
+        "logs": [],
+        "result": None,
+        "error": None,
+    }
     comfy_url = colab_manager.state.comfyui_url
+
+    def _on_progress(msg: str) -> None:
+        JOBS[job_id]["message"] = msg
+        JOBS[job_id]["logs"].append(msg)
+        if len(JOBS[job_id]["logs"]) > 60:
+            JOBS[job_id]["logs"] = JOBS[job_id]["logs"][-60:]
 
     async def _run():
         try:
@@ -219,11 +232,14 @@ async def generate_beat(
                 seed=seed,
                 use_lora=use_lora,
                 lora_strength=lora_strength,
+                on_progress=_on_progress,
             )
             duration = await probe_audio_duration(out_path)
             JOBS[job_id] = {
                 "job_id": job_id,
                 "status": "done",
+                "message": "Hoàn tất tạo Beat!",
+                "logs": JOBS[job_id]["logs"],
                 "result": {
                     "filename": out_path.name,
                     "url": f"/files/outputs/{out_path.name}",
@@ -236,6 +252,8 @@ async def generate_beat(
             JOBS[job_id] = {
                 "job_id": job_id,
                 "status": "error",
+                "message": f"Lỗi: {exc}",
+                "logs": JOBS[job_id]["logs"],
                 "result": None,
                 "error": f"Lỗi tạo beat YuE2: {exc}",
             }

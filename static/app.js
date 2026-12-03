@@ -21,16 +21,17 @@ async function safeJson(r) {
   }
 }
 
-async function waitForJob(jobId) {
-  for (let i = 0; i < 300; i++) {
-    await new Promise((res) => setTimeout(res, 3000));
+async function waitForJob(jobId, onProgress) {
+  for (let i = 0; i < 500; i++) {
+    await new Promise((res) => setTimeout(res, 2500));
     const r = await fetch(`/api/jobs/${jobId}`);
     const data = await safeJson(r);
     if (!r.ok) throw new Error(data.detail || "Lỗi kiểm tra tiến trình");
+    if (onProgress) onProgress(data);
     if (data.status === "done") return data.result;
     if (data.status === "error") throw new Error(data.error || "Xử lý thất bại");
   }
-  throw new Error("Quá thời gian chờ xử lý (15 phút).");
+  throw new Error("Quá thời gian chờ xử lý (25 phút).");
 }
 
 const FALLBACK_THUMB =
@@ -258,7 +259,9 @@ function initEvents() {
     }
     const btn = $("btnGenerateBeat");
     btn.disabled = true;
-    $("beatGenStatus").textContent = "Đang tạo nhạc Beat... vui lòng đợi 1-2 phút.";
+    $("beatGenStatus").textContent = "Đang gửi yêu cầu tạo Beat lên Colab GPU...";
+    $("beatGenLogs").textContent = "";
+    $("beatGenLogs").classList.remove("hidden");
 
     const fd = new FormData();
     fd.append("ref_audio_filename", state.refAudioFilename);
@@ -274,7 +277,15 @@ function initEvents() {
       const job = await safeJson(r);
       if (!r.ok) throw new Error(job.detail || "Tạo beat thất bại");
 
-      const data = job.job_id ? await waitForJob(job.job_id) : job;
+      const data = job.job_id
+        ? await waitForJob(job.job_id, (j) => {
+            if (j.message) $("beatGenStatus").textContent = j.message;
+            if (j.logs && j.logs.length) {
+              $("beatGenLogs").textContent = j.logs.join("\n");
+              $("beatGenLogs").scrollTop = $("beatGenLogs").scrollHeight;
+            }
+          })
+        : job;
       state.activeBeatFilename = data.filename;
       state.activeBeatSource = "outputs";
       $("activeBeatName").textContent = data.filename;
