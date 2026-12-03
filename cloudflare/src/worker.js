@@ -177,6 +177,43 @@ export default {
       });
     }
 
+    // 4b. Fast upload via R2 Edge -> Colab pulls over 1Gbps datacenter network (bypasses tunnel upload throttling)
+    if (path === "/api/upload/file" && request.method === "POST" && env.KARAOKE_BUCKET) {
+      const colabBase = await getColabWorkerUrl(env);
+      if (!colabBase) {
+        return jsonResponse({ detail: "Máy tạo nhạc chưa sẵn sàng. Vui lòng đợi đèn chuyển xanh." }, 503);
+      }
+      const form = await request.formData();
+      const file = form.get("file");
+      const kind = String(form.get("kind") || "general");
+      if (!file || typeof file === "string") {
+        return jsonResponse({ detail: "Chưa chọn file." }, 400);
+      }
+      const key = `uploads/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      await env.KARAOKE_BUCKET.put(key, await file.arrayBuffer(), {
+        httpMetadata: { contentType: file.type || "application/octet-stream" },
+      });
+      const r2PublicUrl = `${url.origin}/api/r2/files/${encodeURIComponent(key)}`;
+
+      if (env.COLAB_LAUNCHER_URL) {
+        ctx.waitUntil(
+          fetch(`${env.COLAB_LAUNCHER_URL.replace(/\/+$/, "")}/touch`, {
+            method: "POST",
+            headers: { "X-Launcher-Secret": env.LAUNCHER_SECRET || "" },
+          }).catch(() => {})
+        );
+      }
+
+      const resp = await fetch(`${colabBase}/api/upload/from-url`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: r2PublicUrl, original_name: file.name, kind }),
+      });
+      const outHeaders = new Headers(resp.headers);
+      outHeaders.set("Access-Control-Allow-Origin", "*");
+      return new Response(resp.body, { status: resp.status, headers: outHeaders });
+    }
+
     // 4. R2 Storage endpoints
     if (path === "/api/r2/upload" && request.method === "POST") {
       if (!env.KARAOKE_BUCKET) {

@@ -86,16 +86,31 @@ async function triggerProvision() {
   }
 }
 
-async function uploadMedia(file, kind) {
-  const fd = new FormData();
-  fd.append("file", file);
-  fd.append("kind", kind);
-  const r = await fetch("/api/upload/file", { method: "POST", body: fd });
-  if (!r.ok) {
-    const err = await r.json().catch(() => ({}));
-    throw new Error(err.detail || "Tải file lên thất bại");
-  }
-  return r.json();
+function uploadMedia(file, kind, onProgress) {
+  return new Promise((resolve, reject) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("kind", kind);
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/upload/file");
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) {
+        onProgress(Math.round((e.loaded / e.total) * 100));
+      }
+    };
+    xhr.onload = () => {
+      let data = {};
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {
+        return reject(new Error(`Lỗi máy chủ (HTTP ${xhr.status})`));
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+      else reject(new Error(data.detail || `Tải file thất bại (${xhr.status})`));
+    };
+    xhr.onerror = () => reject(new Error("Mất kết nối mạng khi tải file"));
+    xhr.send(fd);
+  });
 }
 
 async function loadStockVideos(query = "") {
@@ -204,7 +219,9 @@ function initEvents() {
     if (!file) return;
     $("refAudioStatus").textContent = "Đang tải lên...";
     try {
-      const res = await uploadMedia(file, "ref_audio");
+      const res = await uploadMedia(file, "ref_audio", (pct) => {
+        $("refAudioStatus").textContent = pct < 100 ? `Đang tải lên: ${pct}%...` : "Đang xử lý file trên Colab...";
+      });
       state.refAudioFilename = res.filename;
       $("refAudioStatus").textContent = `Đã chọn: ${file.name} (${Math.round(res.duration || 0)} giây)`;
     } catch (err) {
@@ -217,7 +234,9 @@ function initEvents() {
     if (!file) return;
     $("directBeatStatus").textContent = "Đang tải Beat lên...";
     try {
-      const res = await uploadMedia(file, "beat_audio");
+      const res = await uploadMedia(file, "beat_audio", (pct) => {
+        $("directBeatStatus").textContent = pct < 100 ? `Đang tải lên: ${pct}%...` : "Đang xử lý Beat trên Colab...";
+      });
       state.activeBeatFilename = res.filename;
       state.activeBeatSource = "uploads";
       $("directBeatStatus").textContent = `Đã chọn Beat: ${file.name}`;
@@ -276,7 +295,9 @@ function initEvents() {
     if (!file) return;
     $("selectedBgInfo").textContent = "Đang tải video lên...";
     try {
-      const res = await uploadMedia(file, "bg_video");
+      const res = await uploadMedia(file, "bg_video", (pct) => {
+        $("selectedBgInfo").textContent = pct < 100 ? `Đang tải video lên: ${pct}%...` : "Đang xử lý video trên Colab...";
+      });
       state.bgType = "upload";
       state.bgValue = res.filename;
       document.querySelectorAll(".stock-item").forEach((el) => el.classList.remove("active"));

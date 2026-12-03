@@ -46,6 +46,12 @@ class BannerPreviewRequest(BaseModel):
     beat_prefix: str = "Beat :"
 
 
+class UploadFromUrlRequest(BaseModel):
+    url: str
+    original_name: str = "file.bin"
+    kind: str = "general"
+
+
 @app.get("/")
 async def index():
     return FileResponse(STATIC_DIR / "index.html")
@@ -132,6 +138,30 @@ async def upload_file(
     return {
         "filename": safe_name,
         "original_name": file.filename,
+        "url": f"/files/uploads/{safe_name}",
+        "duration": duration,
+    }
+
+
+@app.post("/api/upload/from-url")
+async def upload_from_url(req: UploadFromUrlRequest):
+    ext = Path(req.original_name or "file.bin").suffix or ".bin"
+    safe_name = f"{req.kind}_{uuid.uuid4().hex[:10]}{ext}"
+    dest = UPLOAD_DIR / safe_name
+    async with httpx.AsyncClient(follow_redirects=True, timeout=180.0) as client:
+        async with client.stream("GET", req.url) as r:
+            r.raise_for_status()
+            with open(dest, "wb") as f:
+                async for chunk in r.aiter_bytes(chunk_size=65536):
+                    f.write(chunk)
+
+    duration = None
+    if req.kind in ("ref_audio", "beat_audio"):
+        duration = await probe_audio_duration(dest)
+
+    return {
+        "filename": safe_name,
+        "original_name": req.original_name,
         "url": f"/files/uploads/{safe_name}",
         "duration": duration,
     }
