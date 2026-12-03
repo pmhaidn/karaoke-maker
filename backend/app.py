@@ -34,6 +34,11 @@ app = FastAPI(title="YuE2 Karaoke Studio", version="1.0.0")
 JOBS: Dict[str, dict] = {}
 
 
+@app.on_event("startup")
+async def _on_startup():
+    colab_manager.start_idle_watchdog()
+
+
 class ConnectUrlRequest(BaseModel):
     url: str
 
@@ -59,7 +64,7 @@ async def index():
 
 @app.get("/api/colab/status")
 async def colab_status():
-    if colab_manager.state.comfyui_url and not colab_manager.state.ready:
+    if colab_manager.state.comfyui_url:
         await colab_manager.check_comfyui_health()
     return colab_manager.state.to_dict()
 
@@ -125,6 +130,7 @@ async def upload_file(
     file: UploadFile = File(...),
     kind: str = Form("general"),
 ):
+    colab_manager.touch()
     ext = Path(file.filename or "file.bin").suffix or ".bin"
     safe_name = f"{kind}_{uuid.uuid4().hex[:10]}{ext}"
     dest = UPLOAD_DIR / safe_name
@@ -172,6 +178,8 @@ async def get_job_status(job_id: str):
     job = JOBS.get(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Không tìm thấy tiến trình.")
+    if job.get("status") == "running":
+        colab_manager.touch()
     return job
 
 
@@ -191,6 +199,7 @@ async def generate_beat(
             detail="Colab / ComfyUI chưa sẵn sàng. Vui lòng chờ hoặc kết nối ComfyUI URL trước.",
         )
 
+    colab_manager.touch()
     ref_path = UPLOAD_DIR / ref_audio_filename
     if not ref_path.exists():
         raise HTTPException(status_code=404, detail="Không tìm thấy file nhạc mẫu đã upload.")
@@ -268,6 +277,7 @@ async def render_karaoke(
     watermark_width: int = Form(180),
 ):
     audio_dir = OUTPUT_DIR if beat_source == "outputs" else UPLOAD_DIR
+    colab_manager.touch()
     audio_path = audio_dir / beat_filename
     if not audio_path.exists():
         raise HTTPException(status_code=404, detail=f"Không tìm thấy file beat: {beat_filename}")
