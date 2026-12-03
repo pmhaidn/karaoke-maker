@@ -33,20 +33,12 @@ PEXELS_API_KEY = os.environ.get("PEXELS_API_KEY", "")
 # Curated royalty-free stock videos (CC0 / Pexels / Mixkit direct MP4 links)
 CURATED_STOCK_VIDEOS = [
     {
-        "id": "rice_field_aerial",
-        "title": "Cánh Đồng Lúa Xanh (Flycam)",
+        "id": "green_field",
+        "title": "Đồng Cỏ Xanh Quê Hương",
         "category": "Quê hương / Bolero",
-        "duration": 18,
-        "thumbnail": "https://images.pexels.com/videos/4114797/free-video-4114797.jpg?auto=compress&cs=tinysrgb&w=480",
-        "url": "https://videos.pexels.com/video-files/4114797/4114797-hd_1920_1080_30fps.mp4",
-    },
-    {
-        "id": "rain_window_night",
-        "title": "Mưa Đêm Trên Cửa Kính",
-        "category": "Tâm trạng / Ballad",
-        "duration": 15,
-        "thumbnail": "https://images.pexels.com/videos/2491284/free-video-2491284.jpg?auto=compress&cs=tinysrgb&w=480",
-        "url": "https://videos.pexels.com/video-files/2491284/2491284-uhd_2560_1440_24fps.mp4",
+        "duration": 16,
+        "thumbnail": "https://images.pexels.com/videos/2098989/free-video-2098989.jpg?auto=compress&cs=tinysrgb&w=480",
+        "url": "https://videos.pexels.com/video-files/2098989/2098989-hd_1920_1080_30fps.mp4",
     },
     {
         "id": "sunset_river",
@@ -57,19 +49,27 @@ CURATED_STOCK_VIDEOS = [
         "url": "https://videos.pexels.com/video-files/856973/856973-hd_1920_1080_25fps.mp4",
     },
     {
-        "id": "city_night_lights",
-        "title": "Đèn Đêm Thành Phố Bokeh",
-        "category": "Nhạc trẻ / Remix",
-        "duration": 16,
-        "thumbnail": "https://images.pexels.com/videos/3121459/free-video-3121459.jpg?auto=compress&cs=tinysrgb&w=480",
-        "url": "https://videos.pexels.com/video-files/3121459/3121459-uhd_2560_1440_24fps.mp4",
-    },
-    {
         "id": "ocean_waves",
         "title": "Sóng Biển Chiều Tà",
         "category": "Thư giãn / Acoustic",
         "duration": 14,
         "thumbnail": "https://images.pexels.com/videos/1093662/free-video-1093662.jpg?auto=compress&cs=tinysrgb&w=480",
         "url": "https://videos.pexels.com/video-files/1093662/1093662-hd_1920_1080_30fps.mp4",
+    },
+    {
+        "id": "city_night_lights",
+        "title": "Đèn Đêm Thành Phố",
+        "category": "Nhạc trẻ / Remix",
+        "duration": 16,
+        "thumbnail": "https://images.pexels.com/videos/3121459/free-video-3121459.jpg?auto=compress&cs=tinysrgb&w=480",
+        "url": "https://videos.pexels.com/video-files/3121459/3121459-uhd_2560_1440_24fps.mp4",
+    },
+    {
+        "id": "clouds_sky",
+        "title": "Mây Trời Bình Yên",
+        "category": "Nhạc nhẹ / Ballad",
+        "duration": 15,
+        "thumbnail": "https://images.pexels.com/videos/855564/free-video-855564.jpg?auto=compress&cs=tinysrgb&w=480",
+        "url": "https://videos.pexels.com/video-files/855564/855564-hd_1920_1080_24fps.mp4",
     },
 ]

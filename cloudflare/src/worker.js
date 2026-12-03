@@ -169,6 +169,13 @@ export default {
       return new Response(resp.body, { status: resp.status, headers: outHeaders });
     }
 
+    // Rewrite /static/* -> /* for Workers [assets] (since ../static is the asset root)
+    if (path.startsWith("/static/")) {
+      const assetUrl = new URL(request.url);
+      assetUrl.pathname = path.replace(/^\/static/, "");
+      return env.ASSETS.fetch(new Request(assetUrl.toString(), request));
+    }
+
     return env.ASSETS.fetch(request);
   },
 };

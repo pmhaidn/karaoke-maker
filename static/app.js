@@ -1,17 +1,22 @@
 const state = {
   refAudioFilename: null,
   activeBeatFilename: null,
-  activeBeatSource: "outputs", // "outputs" | "uploads"
-  bgType: "stock",             // "stock" | "upload"
+  activeBeatSource: "outputs",
+  bgType: "stock",
   bgValue: "",
   watermarkFilename: "",
-  timedLines: [],
   tapSyncActive: false,
   tapLines: [],
   tapIndex: 0,
 };
 
 const $ = (id) => document.getElementById(id);
+
+const FALLBACK_THUMB =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1e3a5f"/><stop offset="100%" stop-color="#2d5a27"/></linearGradient></defs><rect width="480" height="270" fill="url(#g)"/><text x="50%" y="52%" fill="#fff" font-family="sans-serif" font-size="22" text-anchor="middle">Video Nền</text></svg>'
+  );
 
 function updateColabUI(data) {
   const dot = $("statusDot");
@@ -23,15 +28,15 @@ function updateColabUI(data) {
   dot.className = "dot";
   if (data.ready) {
     dot.classList.add("ready");
-    title.textContent = "Colab & ComfyUI Sẵn Sàng";
+    title.textContent = "Máy tạo nhạc đã sẵn sàng";
   } else if (data.status === "error" || data.status === "awaiting_colab") {
     dot.classList.add("error");
-    title.textContent = data.status === "awaiting_colab" ? "Chờ kết nối Colab" : "Lỗi Colab";
+    title.textContent = "Chưa kết nối máy tạo nhạc";
   } else {
-    title.textContent = "Đang khởi tạo Colab...";
+    title.textContent = "Đang khởi động máy tạo nhạc...";
   }
 
-  gpuPill.textContent = data.gpu_type ? `GPU: ${data.gpu_type}` : "Chưa có GPU";
+  gpuPill.textContent = data.gpu_type ? `GPU: ${data.gpu_type}` : "GPU: --";
   msg.textContent = data.message || "";
   if (data.comfyui_url && !$("manualComfyUrl").value) {
     $("manualComfyUrl").value = data.comfyui_url;
@@ -45,8 +50,7 @@ function updateColabUI(data) {
 async function pollColabStatus() {
   try {
     const r = await fetch("/api/colab/status");
-    const data = await r.json();
-    updateColabUI(data);
+    updateColabUI(await r.json());
   } catch (e) {
     console.error("Status poll failed:", e);
   }
@@ -55,8 +59,7 @@ async function pollColabStatus() {
 async function triggerProvision() {
   try {
     const r = await fetch("/api/colab/provision", { method: "POST" });
-    const data = await r.json();
-    updateColabUI(data);
+    updateColabUI(await r.json());
   } catch (e) {
     console.error("Provision failed:", e);
   }
@@ -69,7 +72,7 @@ async function uploadMedia(file, kind) {
   const r = await fetch("/api/upload/file", { method: "POST", body: fd });
   if (!r.ok) {
     const err = await r.json().catch(() => ({}));
-    throw new Error(err.detail || "Upload thất bại");
+    throw new Error(err.detail || "Tải file lên thất bại");
   }
   return r.json();
 }
@@ -87,24 +90,32 @@ async function loadStockVideos(query = "") {
       state.bgType = "stock";
       state.bgValue = v.url;
       div.classList.add("active");
-      $("selectedBgInfo").innerHTML = `Đã chọn: <strong>${v.title}</strong>`;
+      $("selectedBgInfo").innerHTML = `Đang chọn: <strong>${v.title}</strong>`;
     } else if (state.bgType === "stock" && state.bgValue === v.url) {
       div.classList.add("active");
     }
 
-    div.innerHTML = `
-      <img src="${v.thumbnail}" alt="${v.title}" loading="lazy" />
-      <div class="meta">
-        <strong>${v.title}</strong>
-        <span>${v.category} • ${v.duration}s</span>
-      </div>
-    `;
+    const img = document.createElement("img");
+    img.src = v.thumbnail || FALLBACK_THUMB;
+    img.alt = v.title;
+    img.loading = "lazy";
+    img.onerror = () => {
+      img.onerror = null;
+      img.src = FALLBACK_THUMB;
+    };
+
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    meta.innerHTML = `<strong>${v.title}</strong><span>${v.category} • ${v.duration}s</span>`;
+
+    div.appendChild(img);
+    div.appendChild(meta);
     div.onclick = () => {
       document.querySelectorAll(".stock-item").forEach((el) => el.classList.remove("active"));
       div.classList.add("active");
       state.bgType = "stock";
       state.bgValue = v.url;
-      $("selectedBgInfo").innerHTML = `Đã chọn: <strong>${v.title}</strong>`;
+      $("selectedBgInfo").innerHTML = `Đang chọn: <strong>${v.title}</strong>`;
     };
     grid.appendChild(div);
   });
@@ -116,13 +127,17 @@ async function refreshBannerPreview() {
     singers: $("songSingers").value,
     beat_credit: $("beatCredit").value,
   };
-  const r = await fetch("/api/karaoke/preview-banner", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const data = await r.json();
-  $("bannerPreviewImg").src = data.url;
+  try {
+    const r = await fetch("/api/karaoke/preview-banner", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await r.json();
+    $("bannerPreviewImg").src = data.url;
+  } catch (e) {
+    console.error(e);
+  }
 }
 
 function formatLrcTime(sec) {
@@ -132,11 +147,9 @@ function formatLrcTime(sec) {
 }
 
 function initEvents() {
+  $("btnToggleTech").onclick = () => $("techDrawer").classList.toggle("hidden");
+  $("btnToggleLogs").onclick = () => $("colabLogs").classList.toggle("hidden");
   $("btnProvision").onclick = triggerProvision;
-
-  $("btnToggleLogs").onclick = () => {
-    $("colabLogs").classList.toggle("hidden");
-  };
 
   $("btnConnectUrl").onclick = async () => {
     const url = $("manualComfyUrl").value.trim();
@@ -149,20 +162,30 @@ function initEvents() {
     updateColabUI(await r.json());
   };
 
-  document.querySelectorAll(".chip").forEach((btn) => {
+  document.querySelectorAll(".style-card").forEach((btn) => {
     btn.onclick = () => {
+      document.querySelectorAll(".style-card").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
       $("stylePrompt").value = btn.dataset.style;
+    };
+  });
+
+  document.querySelectorAll(".color-chip").forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll(".color-chip").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      $("highlightColor").value = btn.dataset.color;
     };
   });
 
   $("refAudioInput").onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    $("refAudioStatus").textContent = "Đang upload nhạc mẫu...";
+    $("refAudioStatus").textContent = "Đang tải lên...";
     try {
       const res = await uploadMedia(file, "ref_audio");
       state.refAudioFilename = res.filename;
-      $("refAudioStatus").textContent = `Đã upload: ${file.name} (${Math.round(res.duration || 0)}s)`;
+      $("refAudioStatus").textContent = `Đã chọn: ${file.name} (${Math.round(res.duration || 0)} giây)`;
     } catch (err) {
       $("refAudioStatus").textContent = `Lỗi: ${err.message}`;
     }
@@ -171,12 +194,12 @@ function initEvents() {
   $("directBeatInput").onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    $("directBeatStatus").textContent = "Đang upload beat...";
+    $("directBeatStatus").textContent = "Đang tải Beat lên...";
     try {
       const res = await uploadMedia(file, "beat_audio");
       state.activeBeatFilename = res.filename;
       state.activeBeatSource = "uploads";
-      $("directBeatStatus").textContent = `Đã chọn beat: ${file.name} (${Math.round(res.duration || 0)}s)`;
+      $("directBeatStatus").textContent = `Đã chọn Beat: ${file.name}`;
       $("activeBeatName").textContent = file.name;
       $("beatAudioPlayer").src = res.url;
       $("beatPreviewBox").classList.remove("hidden");
@@ -187,12 +210,12 @@ function initEvents() {
 
   $("btnGenerateBeat").onclick = async () => {
     if (!state.refAudioFilename) {
-      alert("Vui lòng chọn file nhạc mẫu (Reference Audio) trước!");
+      alert("Vui lòng bấm 'Chọn Bài Hát Gốc' ở Bước 1 trước nhé!");
       return;
     }
     const btn = $("btnGenerateBeat");
     btn.disabled = true;
-    $("beatGenStatus").textContent = "Đang gửi workflow YuE2 + LoRA lên Colab GPU...";
+    $("beatGenStatus").textContent = "Đang tạo nhạc Beat... vui lòng đợi 1-2 phút.";
 
     const fd = new FormData();
     fd.append("ref_audio_filename", state.refAudioFilename);
@@ -213,9 +236,9 @@ function initEvents() {
       $("activeBeatName").textContent = data.filename;
       $("beatAudioPlayer").src = data.url;
       $("beatPreviewBox").classList.remove("hidden");
-      $("beatGenStatus").textContent = `Hoàn tất! Thời lượng: ${Math.round(data.duration || 0)}s`;
+      $("beatGenStatus").textContent = `Đã tạo xong Beat (${Math.round(data.duration || 0)} giây)!`;
     } catch (err) {
-      $("beatGenStatus").textContent = `Lỗi: ${err.message}`;
+      $("beatGenStatus").textContent = `Có lỗi: ${err.message}`;
     } finally {
       btn.disabled = false;
     }
@@ -229,22 +252,22 @@ function initEvents() {
   $("bgUploadInput").onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    $("selectedBgInfo").textContent = "Đang upload video nền...";
+    $("selectedBgInfo").textContent = "Đang tải video lên...";
     try {
       const res = await uploadMedia(file, "bg_video");
       state.bgType = "upload";
       state.bgValue = res.filename;
       document.querySelectorAll(".stock-item").forEach((el) => el.classList.remove("active"));
-      $("selectedBgInfo").innerHTML = `Đã upload video nền: <strong>${file.name}</strong>`;
+      $("selectedBgInfo").innerHTML = `Đã chọn video của bạn: <strong>${file.name}</strong>`;
     } catch (err) {
-      $("selectedBgInfo").textContent = `Lỗi upload video: ${err.message}`;
+      $("selectedBgInfo").textContent = `Lỗi tải video: ${err.message}`;
     }
   };
 
   $("watermarkInput").onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    $("watermarkStatus").textContent = "Đang upload watermark...";
+    $("watermarkStatus").textContent = "Đang tải logo...";
     try {
       const res = await uploadMedia(file, "watermark");
       state.watermarkFilename = res.filename;
@@ -262,11 +285,10 @@ function initEvents() {
     $(id).addEventListener("change", refreshBannerPreview);
   });
 
-  // Tap-to-Sync logic
   $("btnStartTapSync").onclick = () => {
     const player = $("beatAudioPlayer");
     if (!player.src) {
-      alert("Hãy tạo beat hoặc upload beat trước khi Tap-to-Sync!");
+      alert("Hãy tạo Beat hoặc chọn sẵn Beat ở Bước 1 trước!");
       return;
     }
     const lines = $("lyricsInput")
@@ -274,11 +296,14 @@ function initEvents() {
       .map((s) => s.trim())
       .filter((s) => s && !/^\[.*\]$/.test(s));
     if (!lines.length) {
-      alert("Chưa có lời bài hát để đồng bộ!");
+      alert("Chưa có lời bài hát!");
       return;
     }
     state.tapSyncActive = true;
-    state.tapLines = lines.map((t) => ({ text: t.replace(/^\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]\s*/, ""), start: null }));
+    state.tapLines = lines.map((t) => ({
+      text: t.replace(/^\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]\s*/, ""),
+      start: null,
+    }));
     state.tapIndex = 0;
     $("tapSyncPanel").classList.remove("hidden");
     $("tapCurrentLine").textContent = state.tapLines[0].text;
@@ -289,11 +314,9 @@ function initEvents() {
 
   const markCurrentTap = () => {
     if (!state.tapSyncActive || state.tapIndex >= state.tapLines.length) return;
-    const t = $("beatAudioPlayer").currentTime;
-    state.tapLines[state.tapIndex].start = t;
+    state.tapLines[state.tapIndex].start = $("beatAudioPlayer").currentTime;
     state.tapIndex += 1;
     $("tapProgress").textContent = `${state.tapIndex} / ${state.tapLines.length}`;
-
     if (state.tapIndex < state.tapLines.length) {
       $("tapCurrentLine").textContent = state.tapLines[state.tapIndex].text;
     } else {
@@ -306,8 +329,7 @@ function initEvents() {
     $("tapSyncPanel").classList.add("hidden");
     const stamped = state.tapLines.filter((x) => x.start !== null);
     if (!stamped.length) return;
-    const lrcText = stamped.map((x) => `[${formatLrcTime(x.start)}] ${x.text}`).join("\n");
-    $("lyricsInput").value = lrcText;
+    $("lyricsInput").value = stamped.map((x) => `[${formatLrcTime(x.start)}] ${x.text}`).join("\n");
   };
 
   $("btnTapMark").onclick = markCurrentTap;
@@ -316,27 +338,19 @@ function initEvents() {
     $("lyricsInput").value = $("lyricsInput").value.replace(/^\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]\s*/gm, "");
   };
 
-  document.addEventListener("keydown", (e) => {
-    if (state.tapSyncActive && e.code === "Space" && document.activeElement.tagName !== "TEXTAREA" && document.activeElement.tagName !== "INPUT") {
-      e.preventDefault();
-      markCurrentTap();
-    }
-  });
-
-  // Render Final MP4
   $("btnRenderVideo").onclick = async () => {
     if (!state.activeBeatFilename) {
-      alert("Vui lòng tạo beat bằng YuE2 hoặc upload file beat trước!");
+      alert("Bạn cần tạo Beat hoặc chọn sẵn file Beat ở Bước 1 trước!");
       return;
     }
     if (!state.bgValue) {
-      alert("Vui lòng chọn video nền!");
+      alert("Vui lòng chọn 1 hình nền video ở Bước 2!");
       return;
     }
 
     const btn = $("btnRenderVideo");
     btn.disabled = true;
-    $("renderStatus").textContent = "Đang tải video nền & render FFmpeg (Intro + Sub Karaoke + Watermark)...";
+    $("renderStatus").textContent = "Đang ghép video, lời hát và nhạc Beat... vui lòng đợi chút nhé!";
 
     const fd = new FormData();
     fd.append("beat_filename", state.activeBeatFilename);
@@ -357,15 +371,15 @@ function initEvents() {
     try {
       const r = await fetch("/api/karaoke/render", { method: "POST", body: fd });
       const data = await r.json();
-      if (!r.ok) throw new Error(data.detail || "Render thất bại");
+      if (!r.ok) throw new Error(data.detail || "Xuất video thất bại");
 
       $("finalVideoPlayer").src = data.video_url;
       $("downloadVideoLink").href = data.video_url;
       $("downloadVideoLink").download = data.video_filename;
       $("finalVideoBox").classList.remove("hidden");
-      $("renderStatus").textContent = `Xuất video thành công: ${data.video_filename}`;
+      $("renderStatus").textContent = "🎉 Đã xuất xong Video Karaoke! Bấm nút bên dưới để tải về máy.";
     } catch (err) {
-      $("renderStatus").textContent = `Lỗi render: ${err.message}`;
+      $("renderStatus").textContent = `Có lỗi khi xuất video: ${err.message}`;
     } finally {
       btn.disabled = false;
     }
@@ -377,5 +391,5 @@ window.addEventListener("DOMContentLoaded", () => {
   loadStockVideos();
   refreshBannerPreview();
   triggerProvision();
-  setInterval(pollColabStatus, 4000);
+  setInterval(pollColabStatus, 5000);
 });
