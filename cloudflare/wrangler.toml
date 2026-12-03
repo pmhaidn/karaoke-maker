@@ -1,0 +1,30 @@
+name = "yue2-karaoke-studio"
+main = "src/worker.js"
+compatibility_date = "2025-01-01"
+
+# Serve Frontend UI directly from ../static on Cloudflare Edge
+[assets]
+directory = "../static"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+# R2 Bucket for storing LoRA, reference audio, background videos, watermarks & final MP4s
+# Create with: npx wrangler r2 bucket create karaoke-maker-storage
+[[r2_buckets]]
+binding = "KARAOKE_BUCKET"
+bucket_name = "karaoke-maker-storage"
+
+# KV Namespace for storing the active Colab cloudflared tunnel URL dynamically
+# Create with: npx wrangler kv namespace create KARAOKE_KV
+[[kv_namespaces]]
+binding = "KARAOKE_KV"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+
+[vars]
+# URL of the Coolify Colab-CLI Launcher service (e.g. http://colab-launcher.62.83.153.209.sslip.io)
+COLAB_LAUNCHER_URL = ""
+# Optional static fallback URL if not using /api/worker/register
+COLAB_WORKER_URL = ""
+# Set secrets via:
+#   npx wrangler secret put WORKER_SECRET
+#   npx wrangler secret put LAUNCHER_SECRET

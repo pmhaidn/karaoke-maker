@@ -1,0 +1,8 @@
+workspace/
+__pycache__/
+*.pyc
+node_modules/
+.wrangler/
+*.b64
+coolify_launcher/
+.venv/

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YuE2 Karaoke Studio — Colab GPU &amp; Pro Sub Maker</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">KARAOKE</div>
+      <div>
+        <h1>YuE2 Karaoke Studio</h1>
+        <p class="subtitle">Tạo Beat Instrumental (YuE2 + LoRA) &amp; Render Video Karaoke Chuyên Nghiệp</p>
+      </div>
+    </div>
+
+    <div class="colab-status-card" id="colabCard">
+      <div class="status-row">
+        <span class="dot" id="statusDot"></span>
+        <strong id="statusTitle">Đang kiểm tra Colab...</strong>
+        <span class="gpu-pill" id="gpuPill">--</span>
+        <button class="btn btn-sm" id="btnProvision" type="button">Khởi động Colab CLI</button>
+      </div>
+      <div class="status-msg" id="statusMsg">Đang tự động kết nối Google Colab GPU...</div>
+      <div class="connect-row">
+        <input type="text" id="manualComfyUrl" placeholder="Hoặc dán Colab Tunnel URL / http://127.0.0.1:8188" />
+        <button class="btn btn-sm btn-accent" id="btnConnectUrl" type="button">Kết nối</button>
+        <button class="btn btn-sm btn-ghost" id="btnToggleLogs" type="button">Log</button>
+      </div>
+      <pre class="colab-logs hidden" id="colabLogs"></pre>
+    </div>
+  </header>
+
+  <main class="studio-grid">
+    <!-- SECTION 1: BEAT GENERATION -->
+    <section class="card">
+      <div class="card-header">
+        <span class="step-num">1</span>
+        <h2>Tạo Beat Instrumental (YuE2 + LoRA)</h2>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>Nhạc mẫu tham chiếu giai điệu (Reference Audio)</label>
+          <input type="file" id="refAudioInput" accept="audio/*" />
+          <small class="hint" id="refAudioStatus">Chưa chọn file (.flac, .mp3, .wav)</small>
+        </div>
+
+        <div class="field">
+          <label>Hoặc dùng sẵn Beat có trên máy (bỏ qua bước YuE2)</label>
+          <input type="file" id="directBeatInput" accept="audio/*" />
+          <small class="hint" id="directBeatStatus">Tùy chọn: upload beat để test render video ngay</small>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Preset Phong Cách Beat</label>
+        <div class="preset-row">
+          <button type="button" class="chip" data-style="Vietnamese Bolero instrumental beat, warm organ, electric guitar, slow 68 BPM, drum machine, no vocals, clean karaoke backing track">Bolero Organ</button>
+          <button type="button" class="chip" data-style="Vietnamese pop ballad instrumental, acoustic piano, lush strings, soft drums, bass guitar, 76 BPM, no vocals, karaoke backing track">Pop Ballad</button>
+          <button type="button" class="chip" data-style="Acoustic guitar & cajon instrumental, warm folk arrangement, 90 BPM, no vocals, clean backing track">Acoustic Mộc</button>
+          <button type="button" class="chip" data-style="Upbeat ChaChaCha Vietnamese remix instrumental, organ, brass, bass, 118 BPM, no vocals, karaoke beat">ChaChaCha Remix</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Style Prompt (YuE2)</label>
+        <textarea id="stylePrompt" rows="2">Vietnamese Bolero instrumental beat, warm organ, electric guitar, slow 68 BPM, drum machine, no vocals, clean karaoke backing track</textarea>
+      </div>
+
+      <div class="form-grid three">
+        <div class="field">
+          <label>Thời lượng tối đa (giây)</label>
+          <input type="number" id="maxDuration" value="240" min="30" max="420" />
+        </div>
+        <div class="field">
+          <label>Seed (0 = ngẫu nhiên)</label>
+          <input type="number" id="seedInput" value="0" min="0" />
+        </div>
+        <div class="field">
+          <label>LoRA: <code id="loraNameLabel">ar_lora_inst_v3abc_comfyui.safetensors</code></label>
+          <div class="inline-check">
+            <input type="checkbox" id="useLora" checked />
+            <span>Bật LoRA</span>
+            <input type="number" id="loraStrength" value="1.0" step="0.1" min="0" max="2" style="width:74px" />
+          </div>
+        </div>
+      </div>
+
+      <div class="actions-row">
+        <button type="button" class="btn btn-primary" id="btnGenerateBeat">Tạo Beat bằng YuE2 (Colab)</button>
+        <span class="hint" id="beatGenStatus"></span>
+      </div>
+
+      <div class="audio-preview hidden" id="beatPreviewBox">
+        <label>Beat hiện tại: <strong id="activeBeatName"></strong></label>
+        <audio id="beatAudioPlayer" controls></audio>
+      </div>
+    </section>
+
+    <!-- SECTION 2: BACKGROUND VIDEO -->
+    <section class="card">
+      <div class="card-header">
+        <span class="step-num">2</span>
+        <h2>Video Nền (Stock Miễn Phí hoặc Tự Upload)</h2>
+      </div>
+
+      <div class="search-row">
+        <input type="text" id="stockSearchInput" placeholder="Tìm video stock (vd: đồng lúa, mưa, hoàng hôn, biển...)" />
+        <button type="button" class="btn btn-sm" id="btnSearchStock">Tìm</button>
+        <label class="btn btn-sm btn-ghost upload-label">
+          Upload Video Nền
+          <input type="file" id="bgUploadInput" accept="video/*" hidden />
+        </label>
+      </div>
+
+      <div class="stock-grid" id="stockGrid"></div>
+      <div class="hint" id="selectedBgInfo">Đã chọn: <strong>Cánh Đồng Lúa Xanh (Flycam)</strong></div>
+    </section>
+
+    <!-- SECTION 3: INTRO BANNER & WATERMARK -->
+    <section class="card">
+      <div class="card-header">
+        <span class="step-num">3</span>
+        <h2>Intro Giới Thiệu Bài Hát &amp; Watermark</h2>
+      </div>
+
+      <div class="form-grid three">
+        <div class="field">
+          <label>Tên bài hát</label>
+          <input type="text" id="songTitle" value="Mưa Đêm Tỉnh Nhỏ" />
+        </div>
+        <div class="field">
+          <label>Ca sĩ / Tác giả (xuống dòng được)</label>
+          <textarea id="songSingers" rows="2">Hà Phương &amp;
+Anh Việt Thanh</textarea>
+        </div>
+        <div class="field">
+          <label>Thông tin Beat</label>
+          <input type="text" id="beatCredit" value="Trọng Hiếu - Hiếu Organ" />
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>Thời gian hiện Intro (giây)</label>
+          <input type="number" id="introDuration" value="9" min="3" max="20" step="0.5" />
+        </div>
+        <div class="field">
+          <label>Watermark Logo (PNG/JPG tùy chọn)</label>
+          <input type="file" id="watermarkInput" accept="image/*" />
+          <small class="hint" id="watermarkStatus">Chưa chọn watermark</small>
+        </div>
+      </div>
+
+      <div class="form-grid three">
+        <div class="field">
+          <label>Vị trí Watermark</label>
+          <select id="wmPosition">
+            <option value="top_right">Góc trên phải</option>
+            <option value="top_left">Góc trên trái</option>
+            <option value="bottom_right">Góc dưới phải</option>
+            <option value="bottom_left">Góc dưới trái</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Độ mờ (Opacity): <span id="wmOpacityVal">0.75</span></label>
+          <input type="range" id="wmOpacity" min="0.1" max="1" step="0.05" value="0.75" />
+        </div>
+        <div class="field">
+          <label>Kích thước (px): <span id="wmWidthVal">180</span></label>
+          <input type="range" id="wmWidth" min="60" max="400" step="10" value="180" />
+        </div>
+      </div>
+
+      <div class="banner-preview-wrap">
+        <div class="banner-preview-header">
+          <span>Xem trước Intro Banner (chuẩn 16:9)</span>
+          <button type="button" class="btn btn-sm" id="btnRefreshBanner">Cập nhật ảnh xem trước</button>
+        </div>
+        <div class="banner-stage">
+          <img id="bannerPreviewImg" alt="Intro Banner Preview" />
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: KARAOKE LYRICS & SYNC -->
+    <section class="card">
+      <div class="card-header">
+        <span class="step-num">4</span>
+        <h2>Lời Bài Hát &amp; Đồng Bộ Sub Karaoke</h2>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>Màu chữ chạy Karaoke</label>
+          <select id="highlightColor">
+            <option value="gold">Vàng Gold (Truyền thống)</option>
+            <option value="cyan">Xanh Cyan (Hiện đại)</option>
+            <option value="pink">Hồng Neon</option>
+            <option value="green">Xanh Lá</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Chế độ đồng bộ</label>
+          <div class="actions-row" style="margin-top:0">
+            <button type="button" class="btn btn-sm" id="btnStartTapSync">Tap-to-Sync theo Beat</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btnClearSync">Reset Timing</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Lyrics (hỗ trợ định dạng LRC <code>[00:12.50] Câu hát</code> hoặc lời thường có <code>[Verse]</code> / <code>[Chorus]</code>)</label>
+        <textarea id="lyricsInput" rows="8">[Verse]
+Chiều mưa đêm tỉnh nhỏ buồn hiu hắt
+Nghe tiếng còi tàu vang vọng màn sương
+Mưa rơi tí tách bên hiên nhà vắng
+Nhớ thương người đi xa khuất nẻo đường
+
+[Chorus]
+Ơi hò ơi câu hát quê hương
+Dẫu cách xa muôn trùng vẫn nhớ thương
+Mưa đêm tỉnh nhỏ giọt buồn rơi mãi
+Hẹn ngày về chung bước dưới trăng vàng</textarea>
+      </div>
+
+      <div class="tap-sync-panel hidden" id="tapSyncPanel">
+        <div class="tap-info">
+          <span>Dòng đang chờ: <strong id="tapCurrentLine">--</strong></span>
+          <span id="tapProgress">0 / 0</span>
+        </div>
+        <div class="actions-row">
+          <button type="button" class="btn btn-accent" id="btnTapMark">Đánh dấu câu này (hoặc nhấn phím Space)</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="btnStopTapSync">Xong</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: RENDER & EXPORT -->
+    <section class="card full-span">
+      <div class="card-header">
+        <span class="step-num">5</span>
+        <h2>Xuất Video Karaoke Hoàn Chỉnh</h2>
+      </div>
+
+      <div class="actions-row">
+        <button type="button" class="btn btn-primary btn-lg" id="btnRenderVideo">Render &amp; Xuất Video MP4</button>
+        <span class="hint" id="renderStatus">Sẵn sàng xuất video 1920x1080 H.264 + Sub Karaoke .ASS</span>
+      </div>
+
+      <div class="final-video-box hidden" id="finalVideoBox">
+        <video id="finalVideoPlayer" controls></video>
+        <div class="actions-row" style="margin-top:12px">
+          <a id="downloadVideoLink" class="btn btn-accent" download>Tải Video Karaoke (.MP4)</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
