@@ -76,7 +76,10 @@ export default {
       });
       const data = await resp.json();
       if (data.comfyui_url && env.KARAOKE_KV) {
-        await env.KARAOKE_KV.put(KV_TUNNEL_KEY, data.comfyui_url);
+        const cur = await env.KARAOKE_KV.get(KV_TUNNEL_KEY);
+        if (cur !== data.comfyui_url) {
+          await env.KARAOKE_KV.put(KV_TUNNEL_KEY, data.comfyui_url);
+        }
       }
       return jsonResponse(data, resp.status);
     }
@@ -88,9 +91,6 @@ export default {
             headers: { "X-Launcher-Secret": env.LAUNCHER_SECRET || "" },
           });
           const data = await resp.json();
-          if (data.comfyui_url && env.KARAOKE_KV) {
-            await env.KARAOKE_KV.put(KV_TUNNEL_KEY, data.comfyui_url);
-          }
           return jsonResponse(data, resp.status);
         } catch (err) {
           return jsonResponse({
@@ -209,6 +209,12 @@ export default {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: r2PublicUrl, original_name: file.name, kind }),
       });
+      if (resp.status === 502 || resp.status === 503 || resp.status === 504) {
+        return jsonResponse(
+          { detail: "Kết nối tới máy Colab bị gián đoạn (502). Vui lòng bấm 'Bật lại Colab' trong Cài đặt kỹ thuật." },
+          502
+        );
+      }
       const outHeaders = new Headers(resp.headers);
       outHeaders.set("Access-Control-Allow-Origin", "*");
       return new Response(resp.body, { status: resp.status, headers: outHeaders });

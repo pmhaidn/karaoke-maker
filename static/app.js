@@ -68,10 +68,13 @@ function updateColabUI(data) {
   }
 }
 
+let _isReady = false;
 async function pollColabStatus() {
   try {
     const r = await fetch("/api/colab/status");
-    updateColabUI(await r.json());
+    const data = await safeJson(r);
+    _isReady = Boolean(data.ready);
+    updateColabUI(data);
   } catch (e) {
     console.error("Status poll failed:", e);
   }
@@ -435,5 +438,10 @@ window.addEventListener("DOMContentLoaded", () => {
   loadStockVideos();
   refreshBannerPreview();
   triggerProvision();
-  setInterval(pollColabStatus, 5000);
+  setInterval(() => {
+    if (!_isReady) pollColabStatus();
+  }, 5000);
+  setInterval(() => {
+    if (_isReady) pollColabStatus();
+  }, 30000);
 });
