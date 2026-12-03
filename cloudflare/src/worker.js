@@ -107,6 +107,19 @@ export default {
       return jsonResponse({ status: "ready", ready: true, comfyui_url: target, message: `Đã lưu URL: ${target}` });
     }
 
+    // 4a. LoRA download for the Colab bootstrap (protected by WORKER_SECRET)
+    if (path === "/api/worker/lora" && request.method === "GET") {
+      const secret = request.headers.get("X-Worker-Secret") || "";
+      if (!env.WORKER_SECRET || secret !== env.WORKER_SECRET) {
+        return jsonResponse({ error: "Unauthorized" }, 401);
+      }
+      const obj = await env.KARAOKE_BUCKET.get("loras/ar_lora_inst_v3abc_comfyui.safetensors");
+      if (!obj) return jsonResponse({ error: "LoRA not found in R2" }, 404);
+      return new Response(obj.body, {
+        headers: { "Content-Type": "application/octet-stream", "Content-Length": String(obj.size) },
+      });
+    }
+
     // 4. R2 Storage endpoints
     if (path === "/api/r2/upload" && request.method === "POST") {
       if (!env.KARAOKE_BUCKET) {
