@@ -25,7 +25,7 @@ YUE2_CHECKPOINT = os.environ.get("YUE2_CHECKPOINT", "yue2_3b_int8_convrot.safete
 SHEETSAGE2_ENCODER = os.environ.get("SHEETSAGE2_ENCODER", "sheetsage2_bf16.safetensors")
 
 # Minimum GPU tiers to try in order with google-colab-cli
-COLAB_GPU_TIERS = ["T4", "L4", "A100"]
+COLAB_GPU_TIERS = ["L4", "A100", "T4"]
 
 # Optional Pexels API key for searching thousands of free stock videos
 PEXELS_API_KEY = os.environ.get("PEXELS_API_KEY", "")
