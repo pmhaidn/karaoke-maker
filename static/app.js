@@ -12,6 +12,27 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 
+async function safeJson(r) {
+  const txt = await r.text();
+  try {
+    return JSON.parse(txt);
+  } catch {
+    throw new Error(`Máy chủ trả về phản hồi không hợp lệ (HTTP ${r.status}). Vui lòng thử lại.`);
+  }
+}
+
+async function waitForJob(jobId) {
+  for (let i = 0; i < 300; i++) {
+    await new Promise((res) => setTimeout(res, 3000));
+    const r = await fetch(`/api/jobs/${jobId}`);
+    const data = await safeJson(r);
+    if (!r.ok) throw new Error(data.detail || "Lỗi kiểm tra tiến trình");
+    if (data.status === "done") return data.result;
+    if (data.status === "error") throw new Error(data.error || "Xử lý thất bại");
+  }
+  throw new Error("Quá thời gian chờ xử lý (15 phút).");
+}
+
 const FALLBACK_THUMB =
   "data:image/svg+xml;utf8," +
   encodeURIComponent(
@@ -228,9 +249,10 @@ function initEvents() {
 
     try {
       const r = await fetch("/api/beat/generate", { method: "POST", body: fd });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.detail || "Tạo beat thất bại");
+      const job = await safeJson(r);
+      if (!r.ok) throw new Error(job.detail || "Tạo beat thất bại");
 
+      const data = job.job_id ? await waitForJob(job.job_id) : job;
       state.activeBeatFilename = data.filename;
       state.activeBeatSource = "outputs";
       $("activeBeatName").textContent = data.filename;
@@ -370,9 +392,10 @@ function initEvents() {
 
     try {
       const r = await fetch("/api/karaoke/render", { method: "POST", body: fd });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.detail || "Xuất video thất bại");
+      const job = await safeJson(r);
+      if (!r.ok) throw new Error(job.detail || "Xuất video thất bại");
 
+      const data = job.job_id ? await waitForJob(job.job_id) : job;
       $("finalVideoPlayer").src = data.video_url;
       $("downloadVideoLink").href = data.video_url;
       $("downloadVideoLink").download = data.video_filename;

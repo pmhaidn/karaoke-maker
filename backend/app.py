@@ -1,7 +1,8 @@
+import asyncio
 import json
 import uuid
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -30,6 +31,7 @@ from .karaoke_engine import (
 )
 
 app = FastAPI(title="YuE2 Karaoke Studio", version="1.0.0")
+JOBS: Dict[str, dict] = {}
 
 
 class ConnectUrlRequest(BaseModel):
@@ -135,6 +137,14 @@ async def upload_file(
     }
 
 
+@app.get("/api/jobs/{job_id}")
+async def get_job_status(job_id: str):
+    job = JOBS.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tiến trình.")
+    return job
+
+
 @app.post("/api/beat/generate")
 async def generate_beat(
     ref_audio_filename: str = Form(...),
@@ -155,26 +165,44 @@ async def generate_beat(
     if not ref_path.exists():
         raise HTTPException(status_code=404, detail="Không tìm thấy file nhạc mẫu đã upload.")
 
-    try:
-        out_path = await generate_beat_on_comfyui(
-            comfyui_url=colab_manager.state.comfyui_url,
-            ref_audio_path=ref_path,
-            style=style,
-            lyrics=lyrics,
-            max_duration=max_duration,
-            seed=seed,
-            use_lora=use_lora,
-            lora_strength=lora_strength,
-        )
-        duration = await probe_audio_duration(out_path)
-        return {
-            "filename": out_path.name,
-            "url": f"/files/outputs/{out_path.name}",
-            "duration": duration,
-            "lora_used": DEFAULT_LORA_NAME if use_lora else None,
-        }
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Lỗi tạo beat YuE2: {exc}")
+    job_id = uuid.uuid4().hex[:10]
+    JOBS[job_id] = {"job_id": job_id, "status": "running", "result": None, "error": None}
+    comfy_url = colab_manager.state.comfyui_url
+
+    async def _run():
+        try:
+            out_path = await generate_beat_on_comfyui(
+                comfyui_url=comfy_url,
+                ref_audio_path=ref_path,
+                style=style,
+                lyrics=lyrics,
+                max_duration=max_duration,
+                seed=seed,
+                use_lora=use_lora,
+                lora_strength=lora_strength,
+            )
+            duration = await probe_audio_duration(out_path)
+            JOBS[job_id] = {
+                "job_id": job_id,
+                "status": "done",
+                "result": {
+                    "filename": out_path.name,
+                    "url": f"/files/outputs/{out_path.name}",
+                    "duration": duration,
+                    "lora_used": DEFAULT_LORA_NAME if use_lora else None,
+                },
+                "error": None,
+            }
+        except Exception as exc:
+            JOBS[job_id] = {
+                "job_id": job_id,
+                "status": "error",
+                "result": None,
+                "error": f"Lỗi tạo beat YuE2: {exc}",
+            }
+
+    asyncio.create_task(_run())
+    return JOBS[job_id]
 
 
 @app.post("/api/karaoke/preview-banner")
@@ -260,27 +288,42 @@ async def render_karaoke(
         wm_path = None
 
     output_mp4 = OUTPUT_DIR / f"karaoke_{job_id}.mp4"
-    try:
-        await render_karaoke_video(
-            bg_video_path=bg_path,
-            audio_path=audio_path,
-            output_mp4_path=output_mp4,
-            intro_banner_png=banner_png,
-            intro_duration=intro_duration,
-            ass_subtitle_path=ass_path,
-            watermark_path=wm_path,
-            watermark_position=watermark_position,
-            watermark_opacity=watermark_opacity,
-            watermark_width=watermark_width,
-        )
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+    JOBS[job_id] = {"job_id": job_id, "status": "running", "result": None, "error": None}
 
-    return {
-        "video_filename": output_mp4.name,
-        "video_url": f"/files/outputs/{output_mp4.name}",
-        "duration": duration,
-    }
+    async def _run_render():
+        try:
+            await render_karaoke_video(
+                bg_video_path=bg_path,
+                audio_path=audio_path,
+                output_mp4_path=output_mp4,
+                intro_banner_png=banner_png,
+                intro_duration=intro_duration,
+                ass_subtitle_path=ass_path,
+                watermark_path=wm_path,
+                watermark_position=watermark_position,
+                watermark_opacity=watermark_opacity,
+                watermark_width=watermark_width,
+            )
+            JOBS[job_id] = {
+                "job_id": job_id,
+                "status": "done",
+                "result": {
+                    "video_filename": output_mp4.name,
+                    "video_url": f"/files/outputs/{output_mp4.name}",
+                    "duration": duration,
+                },
+                "error": None,
+            }
+        except Exception as exc:
+            JOBS[job_id] = {
+                "job_id": job_id,
+                "status": "error",
+                "result": None,
+                "error": str(exc),
+            }
+
+    asyncio.create_task(_run_render())
+    return JOBS[job_id]
 
 
 app.mount("/files/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
